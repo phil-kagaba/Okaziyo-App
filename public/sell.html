@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sell your item — Okaziyo</title>
+  <meta name="theme-color" content="#22c55e">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header id="site-header" data-search="off"></header>
+
+  <main class="container">
+    <h1 class="page-title">Sell your item</h1>
+    <p class="page-sub">Add clear photos, a name and a price. Buyers will reach you on WhatsApp.</p>
+
+    <div class="sell-layout">
+      <form class="panel form" id="sell-form" novalidate>
+        <div class="alert error" id="error"></div>
+
+        <div class="field">
+          <label>Photos <span class="muted" style="font-weight:400">(up to 5 — the first one is the cover)</span></label>
+          <label class="dropzone" id="dropzone" for="images">
+            <div class="ic">📷</div>
+            <strong>Tap to add photos</strong>
+            <span class="muted">or drag & drop them here · JPG, PNG, WEBP</span>
+          </label>
+          <input type="file" id="images" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
+          <div class="previews" id="previews"></div>
+        </div>
+
+        <div class="field">
+          <label for="name">Product name</label>
+          <input class="input" id="name" name="name" maxlength="120" placeholder="e.g. iPhone 12, 128GB, blue">
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label for="price">Price (RWF)</label>
+            <input class="input" id="price" name="price" inputmode="numeric" placeholder="e.g. 250000">
+          </div>
+          <div class="field">
+            <label for="location">Location</label>
+            <input class="input" id="location" name="location" maxlength="120" placeholder="e.g. Kigali, Remera">
+          </div>
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label for="category">Category</label>
+            <select class="select" id="category" name="category"></select>
+          </div>
+          <div class="field">
+            <label for="condition">Condition</label>
+            <select class="select" id="condition" name="condition"></select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="description">Description <span class="muted" style="font-weight:400">(optional)</span></label>
+          <textarea class="textarea" id="description" name="description" maxlength="3000" placeholder="How old is it? Any scratches or issues? Why are you selling?"></textarea>
+        </div>
+
+        <button class="btn btn-primary btn-block" id="submit" type="submit" style="height:52px">Post my product</button>
+      </form>
+
+      <aside class="panel" id="my-listings">
+        <p class="label">My listings</p>
+        <div class="my-list" id="my-list"><p class="muted">Loading…</p></div>
+      </aside>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/js/app.js"></script>
+  <script>
+    (async () => {
+      await App.renderHeader();
+      if (!App.user) { location.replace('/login?next=/sell'); return; }
+
+      const { categories, conditions } = await App.api('/api/meta');
+      document.getElementById('category').innerHTML = categories.map((c) => `<option>${App.esc(c)}</option>`).join('');
+      document.getElementById('condition').innerHTML = conditions.map((c) => `<option ${c === 'Used - Good' ? 'selected' : ''}>${App.esc(c)}</option>`).join('');
+      document.getElementById('location').value = App.user.location;
+
+      // ---- Photo picking ----
+      let files = [];
+      const input = document.getElementById('images');
+      const dz = document.getElementById('dropzone');
+      const previews = document.getElementById('previews');
+
+      function addFiles(list) {
+        for (const f of list) {
+          if (!f.type.startsWith('image/')) continue;
+          if (files.length >= 5) { App.toast('Maximum 5 photos'); break; }
+          files.push(f);
+        }
+        renderPreviews();
+      }
+      function renderPreviews() {
+        previews.querySelectorAll('img').forEach((img) => URL.revokeObjectURL(img.src));
+        previews.innerHTML = files.map((f, i) => `
+          <div class="preview">
+            <img src="${URL.createObjectURL(f)}" alt="">
+            <button type="button" data-i="${i}" aria-label="Remove photo">×</button>
+            ${i === 0 ? '<span class="cover">Cover</span>' : ''}
+          </div>`).join('');
+      }
+      input.addEventListener('change', () => { addFiles(input.files); input.value = ''; });
+      previews.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-i]');
+        if (b) { files.splice(Number(b.dataset.i), 1); renderPreviews(); }
+      });
+      ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('drag'); }));
+      ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('drag'); }));
+      dz.addEventListener('drop', (e) => addFiles(e.dataTransfer.files));
+
+      // ---- Submit ----
+      const form = document.getElementById('sell-form');
+      const err = document.getElementById('error');
+      const submit = document.getElementById('submit');
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        err.classList.remove('show');
+        const fd = new FormData(form);
+        let problem = null;
+        if (!files.length) problem = 'Add at least one photo of your product.';
+        else if (!fd.get('name').trim()) problem = 'Please enter the product name.';
+        else if (!(Number(String(fd.get('price')).replace(/[^\d.]/g, '')) > 0)) problem = 'Please enter a valid price.';
+        if (problem) { err.textContent = problem; err.classList.add('show'); err.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+
+        files.forEach((f) => fd.append('images', f));
+        submit.disabled = true;
+        submit.innerHTML = '<span class="spinner"></span> Posting…';
+        try {
+          const { id } = await App.api('/api/products', { method: 'POST', body: fd });
+          location.href = '/product?id=' + id;
+        } catch (ex) {
+          err.textContent = ex.message;
+          err.classList.add('show');
+          err.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          submit.disabled = false;
+          submit.textContent = 'Post my product';
+        }
+      });
+
+      // ---- My listings ----
+      const myList = document.getElementById('my-list');
+      async function loadMine() {
+        const { products } = await App.api('/api/my-products');
+        myList.innerHTML = products.length ? products.map((p) => `
+          <div class="my-item">
+            <img src="${App.esc(p.images[0])}" alt="">
+            <div class="info"><a href="/product?id=${p.id}">${App.esc(p.name)}</a><small>${App.price(p.price)}</small></div>
+            <button class="btn btn-danger btn-sm" data-del="${p.id}">Delete</button>
+          </div>`).join('')
+          : '<p class="muted" style="margin:0">You have not posted anything yet. Your products will show here.</p>';
+      }
+      myList.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-del]');
+        if (!b || !confirm('Delete this listing? This cannot be undone.')) return;
+        try { await App.api('/api/products/' + b.dataset.del, { method: 'DELETE' }); App.toast('Listing deleted'); loadMine(); }
+        catch (ex) { App.toast(ex.message); }
+      });
+      loadMine();
+    })();
+  </script>
+</body>
+</html>

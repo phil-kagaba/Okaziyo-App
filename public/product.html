@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Product — Okaziyo</title>
+  <meta name="theme-color" content="#22c55e">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="container">
+    <a href="/" class="back-link" id="back"></a>
+    <div id="content">
+      <div class="detail">
+        <div class="gallery-main skeleton"></div>
+        <div class="panel skeleton" style="height:420px"></div>
+      </div>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/js/app.js"></script>
+  <script>
+    (async () => {
+      await App.renderHeader();
+      const back = document.getElementById('back');
+      back.innerHTML = `${App.icons.back} Back to products`;
+      back.addEventListener('click', (e) => {
+        if (document.referrer && new URL(document.referrer).origin === location.origin) { e.preventDefault(); history.back(); }
+      });
+
+      const id = new URLSearchParams(location.search).get('id');
+      const content = document.getElementById('content');
+      let data;
+      try {
+        data = await App.api('/api/products/' + encodeURIComponent(id));
+      } catch (err) {
+        content.innerHTML = `<div class="empty" style="margin-bottom:60px"><div class="ic">🔍</div><h3>Product not found</h3><p>It may have been sold or removed.</p><a href="/" class="btn btn-primary">See other products</a></div>`;
+        return;
+      }
+
+      const { product: p, seller, isOwner } = data;
+      document.title = `${p.name} — Okaziyo`;
+
+      const message = `Hello ${seller.name}, I saw your "${p.name}" for ${App.price(p.price)} on Okaziyo. Is it still available?`;
+      const waLink = `https://wa.me/${seller.phone}?text=${encodeURIComponent(message)}`;
+      const since = new Date(seller.created_at.replace(' ', 'T') + 'Z').toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+
+      content.innerHTML = `
+        <div class="detail">
+          <div>
+            <div class="gallery-main"><img id="main-img" src="${App.esc(p.images[0])}" alt="${App.esc(p.name)}"></div>
+            ${p.images.length > 1 ? `<div class="thumbs" id="thumbs">
+              ${p.images.map((src, i) => `<button class="${i === 0 ? 'active' : ''}" data-src="${App.esc(src)}" aria-label="Photo ${i + 1}"><img src="${App.esc(src)}" alt=""></button>`).join('')}
+            </div>` : ''}
+            <div class="panel" style="margin-top:18px">
+              <p class="label">Description</p>
+              <p class="desc">${p.description ? App.esc(p.description) : '<span class="muted">The seller did not add a description. Ask them on WhatsApp!</span>'}</p>
+            </div>
+          </div>
+
+          <aside class="detail-info">
+            <div class="panel">
+              <div class="badges">
+                <span class="badge">${App.esc(p.condition)}</span>
+                <span class="badge" style="background:#fff;border:1px solid var(--line);color:var(--muted)">${App.esc(p.category)}</span>
+              </div>
+              <h1 style="margin-top:12px">${App.esc(p.name)}</h1>
+              <div class="detail-price">${App.price(p.price)}</div>
+              <div class="muted" style="display:flex;align-items:center;gap:6px;margin-bottom:18px">${App.icons.pin} ${App.esc(p.location)} · Posted ${App.timeAgo(p.created_at)}</div>
+              ${isOwner
+                ? `<div class="alert success show" style="margin-bottom:12px">This is your listing.</div>
+                   <button class="btn btn-danger btn-block" id="delete-btn">Delete listing (sold)</button>`
+                : `<a class="btn btn-whatsapp" href="${waLink}" target="_blank" rel="noopener">${App.icons.whatsapp} Buy — chat on WhatsApp</a>`}
+            </div>
+
+            <div class="panel">
+              <p class="label">Seller</p>
+              <div class="seller">
+                <div class="avatar lg">${App.esc(App.initial(seller.name))}</div>
+                <div><strong>${App.esc(seller.name)}</strong><span class="muted">Member since ${since}</span></div>
+              </div>
+              <div class="seller-rows">
+                <div class="seller-row"><span class="ic">📍</span><span>${App.esc(seller.location)}</span></div>
+                <div class="seller-row"><span class="ic">📱</span><span>+${App.esc(seller.phone)}</span></div>
+              </div>
+            </div>
+
+            <div class="safety">🛡️ <strong>Stay safe:</strong> meet in a public place, check the item carefully, and never send money before seeing it.</div>
+          </aside>
+        </div>`;
+
+      const thumbs = document.getElementById('thumbs');
+      if (thumbs) thumbs.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        document.getElementById('main-img').src = b.dataset.src;
+        thumbs.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+      });
+
+      const del = document.getElementById('delete-btn');
+      if (del) del.addEventListener('click', async () => {
+        if (!confirm('Delete this listing? This cannot be undone.')) return;
+        try {
+          await App.api('/api/products/' + p.id, { method: 'DELETE' });
+          location.href = '/sell#my-listings';
+        } catch (err) { App.toast(err.message); }
+      });
+    })();
+  </script>
+</body>
+</html>

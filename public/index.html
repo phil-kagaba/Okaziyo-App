@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Okaziyo — Buy & sell used products</title>
+  <meta name="theme-color" content="#22c55e">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main>
+    <section class="hero" id="hero">
+      <div class="container hero-inner">
+        <div>
+          <span class="badge">♻ Second-hand marketplace</span>
+          <h1>Give your items a <em>second life</em>.</h1>
+          <p>Find great deals on used products from people near you — or post what you no longer need and sell it in minutes. Chat with the seller directly on WhatsApp.</p>
+          <div class="hero-cta">
+            <a href="#products" class="btn btn-primary">Browse products</a>
+            <a href="/sell" class="btn btn-outline">Sell something</a>
+          </div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="hero-tile"><div class="ic">📸</div><strong>Snap & post</strong><small>Add photos, name and price.</small></div>
+          <div class="hero-tile"><div class="ic">🔎</div><strong>Buyers find you</strong><small>Your item shows on the home page.</small></div>
+          <div class="hero-tile"><div class="ic">💬</div><strong>Chat on WhatsApp</strong><small>Buyers tap Buy to message you.</small></div>
+          <div class="hero-tile"><div class="ic">🤝</div><strong>Make the deal</strong><small>Meet up and exchange.</small></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="container" id="products">
+      <div class="chips" id="chips"></div>
+      <div class="section-head">
+        <h2 id="list-title">Latest products</h2>
+        <span class="count" id="count"></span>
+      </div>
+      <div class="grid" id="grid">
+        <div class="skel-card skeleton"></div><div class="skel-card skeleton"></div>
+        <div class="skel-card skeleton"></div><div class="skel-card skeleton"></div>
+      </div>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/js/app.js"></script>
+  <script>
+    (async () => {
+      await App.renderHeader();
+      const params = new URLSearchParams(location.search);
+      const q = params.get('q') || '';
+      let category = params.get('category') || '';
+
+      // Hide the big hero while searching so results come first.
+      if (q) document.getElementById('hero').style.display = 'none';
+
+      const { categories } = await App.api('/api/meta');
+      const chips = document.getElementById('chips');
+      const renderChips = () => {
+        chips.innerHTML = ['All', ...categories].map((c) => {
+          const val = c === 'All' ? '' : c;
+          return `<button class="chip ${val === category ? 'active' : ''}" data-cat="${App.esc(val)}">${App.esc(c)}</button>`;
+        }).join('');
+      };
+      renderChips();
+      chips.addEventListener('click', (e) => {
+        const b = e.target.closest('.chip');
+        if (!b) return;
+        category = b.dataset.cat;
+        const p = new URLSearchParams(location.search);
+        category ? p.set('category', category) : p.delete('category');
+        history.replaceState(null, '', '?' + p.toString() + '#products');
+        renderChips();
+        load();
+      });
+
+      async function load() {
+        const grid = document.getElementById('grid');
+        const p = new URLSearchParams();
+        if (q) p.set('q', q);
+        if (category) p.set('category', category);
+        try {
+          const { products } = await App.api('/api/products?' + p.toString());
+          document.getElementById('list-title').textContent =
+            q ? `Results for “${q}”` : (category || 'Latest products');
+          document.getElementById('count').textContent = products.length ? `${products.length} item${products.length > 1 ? 's' : ''}` : '';
+          grid.innerHTML = products.length
+            ? products.map((x) => App.productCard(x)).join('')
+            : `<div class="empty">
+                 <div class="ic">🛍️</div>
+                 <h3>${q || category ? 'No products found' : 'No products yet'}</h3>
+                 <p>${q || category ? 'Try another search or category.' : 'Be the first to post something for sale!'}</p>
+                 <a href="/sell" class="btn btn-primary">${App.icons.plus} Sell your item</a>
+               </div>`;
+        } catch (err) {
+          grid.innerHTML = `<div class="empty"><div class="ic">⚠️</div><h3>Could not load products</h3><p>${App.esc(err.message)}</p></div>`;
+        }
+      }
+      load();
+    })();
+  </script>
+</body>
+</html>

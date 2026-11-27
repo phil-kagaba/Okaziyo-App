@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Log in — Okaziyo</title>
+  <meta name="theme-color" content="#22c55e">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header id="site-header" data-search="off"></header>
+
+  <main class="auth-wrap">
+    <div class="panel auth-card">
+      <h1 id="title">Welcome back</h1>
+      <p class="muted" style="margin:0" id="subtitle">Log in to post and manage your products.</p>
+
+      <div class="tabs" role="tablist">
+        <button type="button" class="active" data-mode="login">Log in</button>
+        <button type="button" data-mode="register">Create account</button>
+      </div>
+
+      <form class="form" id="auth-form" novalidate>
+        <div class="alert error" id="error"></div>
+
+        <div class="field register-only" hidden>
+          <label for="name">Full name</label>
+          <input class="input" id="name" name="name" autocomplete="name" placeholder="e.g. Aline Uwase">
+        </div>
+
+        <div class="field">
+          <label for="phone">WhatsApp number</label>
+          <input class="input" id="phone" name="phone" type="tel" autocomplete="tel" placeholder="+250 788 123 456" required>
+          <span class="hint register-only" hidden>Buyers will contact you on this number via WhatsApp.</span>
+        </div>
+
+        <div class="field register-only" hidden>
+          <label for="location">Your location</label>
+          <input class="input" id="location" name="location" autocomplete="address-level2" placeholder="e.g. Kigali, Kicukiro">
+        </div>
+
+        <div class="field">
+          <label for="password">Password</label>
+          <input class="input" id="password" name="password" type="password" autocomplete="current-password" placeholder="At least 6 characters" required>
+        </div>
+
+        <button class="btn btn-primary btn-block" id="submit" type="submit" style="height:50px">Log in</button>
+      </form>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/js/app.js"></script>
+  <script>
+    (async () => {
+      await App.renderHeader();
+      const params = new URLSearchParams(location.search);
+      const next = params.get('next') && params.get('next').startsWith('/') ? params.get('next') : '/';
+      if (App.user) { location.replace(next); return; }
+
+      let mode = params.get('mode') === 'register' ? 'register' : 'login';
+      const form = document.getElementById('auth-form');
+      const err = document.getElementById('error');
+      const submit = document.getElementById('submit');
+
+      function setMode(m) {
+        mode = m;
+        document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
+        document.querySelectorAll('.register-only').forEach((el) => { el.hidden = m !== 'register'; });
+        document.getElementById('title').textContent = m === 'login' ? 'Welcome back' : 'Create your account';
+        document.getElementById('subtitle').textContent = m === 'login'
+          ? 'Log in to post and manage your products.'
+          : 'It takes 30 seconds. Then post your first item.';
+        document.getElementById('password').autocomplete = m === 'login' ? 'current-password' : 'new-password';
+        submit.textContent = m === 'login' ? 'Log in' : 'Create account';
+        err.classList.remove('show');
+      }
+      setMode(mode);
+      document.querySelector('.tabs').addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (b) setMode(b.dataset.mode);
+      });
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        err.classList.remove('show');
+        const body = Object.fromEntries(new FormData(form));
+        submit.disabled = true;
+        submit.innerHTML = '<span class="spinner"></span>';
+        try {
+          await App.api(mode === 'login' ? '/api/login' : '/api/register', { method: 'POST', body });
+          location.href = next;
+        } catch (ex) {
+          err.textContent = ex.message;
+          err.classList.add('show');
+          submit.disabled = false;
+          submit.textContent = mode === 'login' ? 'Log in' : 'Create account';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
